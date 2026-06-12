@@ -8,3 +8,4 @@ export * from "./achievements";
 export * from "./notifications";
 export * from "./adminUsers";
 export * from "./userSessions";
+export * from "./weeklyTaskProgress";

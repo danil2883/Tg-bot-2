@@ -23,6 +23,7 @@ export const usersTable = pgTable("users", {
   notificationsEnabled: boolean("notifications_enabled").notNull().default(true),
   isAnonymous: boolean("is_anonymous").notNull().default(false),
   feedPosition: integer("feed_position").notNull().default(0),
+  taskPoints: integer("task_points").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });
