@@ -19,6 +19,7 @@ export const usersTable = pgTable("users", {
   isBanned: boolean("is_banned").notNull().default(false),
   bannedReason: text("banned_reason"),
   bannedAt: timestamp("banned_at", { withTimezone: true }),
+  mutedUntil: timestamp("muted_until", { withTimezone: true }),
   notificationsEnabled: boolean("notifications_enabled").notNull().default(true),
   isAnonymous: boolean("is_anonymous").notNull().default(false),
   feedPosition: integer("feed_position").notNull().default(0),

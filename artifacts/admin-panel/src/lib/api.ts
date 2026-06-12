@@ -39,6 +39,7 @@ export interface User {
   lastName: string | null;
   language: string;
   isPremium: boolean;
+  premiumExpiresAt: string | null;
   rating: number;
   requestCount: number;
   answerCount: number;
@@ -46,6 +47,7 @@ export interface User {
   reportCount: number;
   isBanned: boolean;
   bannedReason: string | null;
+  mutedUntil: string | null;
   createdAt: string;
 }
 
@@ -90,6 +92,8 @@ export const api = {
   unbanUser: (id: number) => post(`/admin/users/${id}/unban`),
   grantPremium: (id: number, days: number) => post(`/admin/users/${id}/premium`, { days }),
   revokePremium: (id: number) => post(`/admin/users/${id}/revoke-premium`),
+  muteUser: (id: number, hours: number) => post(`/admin/users/${id}/mute`, { hours }),
+  unmuteUser: (id: number) => post(`/admin/users/${id}/unmute`),
   messageUser: (id: number, message: string) => post(`/admin/users/${id}/message`, { message }),
 
   getPosts: (page = 1) => get<{ posts: Post[]; total: number }>(`/admin/posts?page=${page}`),

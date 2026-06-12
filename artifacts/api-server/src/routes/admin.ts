@@ -102,6 +102,32 @@ router.post("/admin/users/:id/premium", requireAdmin, async (req, res): Promise<
   res.json({ success: true, user });
 });
 
+// Mute user
+router.post("/admin/users/:id/mute", requireAdmin, async (req, res): Promise<void> => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
+  const hours = parseInt(req.body.hours || "24", 10);
+  const mutedUntil = new Date(Date.now() + hours * 60 * 60 * 1000);
+  const [user] = await db.update(usersTable).set({ mutedUntil }).where(eq(usersTable.id, id)).returning();
+  if (!user) { res.status(404).json({ error: "User not found" }); return; }
+  try {
+    await bot.telegram.sendMessage(user.telegramId, `🔇 Вы получили мут на ${hours} ч. Публикации и ответы временно недоступны.`);
+  } catch (_) {}
+  res.json({ success: true, user });
+});
+
+// Unmute user
+router.post("/admin/users/:id/unmute", requireAdmin, async (req, res): Promise<void> => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
+  const [user] = await db.update(usersTable).set({ mutedUntil: null }).where(eq(usersTable.id, id)).returning();
+  if (!user) { res.status(404).json({ error: "User not found" }); return; }
+  try {
+    await bot.telegram.sendMessage(user.telegramId, "🔊 Ваш мут снят. Снова можете публиковать и отвечать.");
+  } catch (_) {}
+  res.json({ success: true, user });
+});
+
 // Revoke premium
 router.post("/admin/users/:id/revoke-premium", requireAdmin, async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
