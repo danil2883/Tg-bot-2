@@ -1,0 +1,1 @@
+- [NeedIt Bot architecture](needit-bot.md) — Telegraf bot in api-server, admin panel at /admin/, content filter is local pattern-based, premium via @tribute external link
