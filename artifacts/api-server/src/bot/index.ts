@@ -1,8 +1,8 @@
 import { Telegraf, Markup } from "telegraf";
 import { db, usersTable, postsTable, CATEGORIES } from "@workspace/db";
-import { eq, sql, desc } from "drizzle-orm";
+import { eq, sql, desc, and, gte } from "drizzle-orm";
 import { t, formatTimeAgo, type Lang } from "./i18n";
-import { moderateContent } from "./moderation";
+import { moderateContent, checkContentQuality } from "./moderation";
 import {
   getOrCreateUser, getSession, setSession, clearSession,
   getFeedPost, getTotalFeedCount, getUserById,
@@ -25,9 +25,25 @@ seedAchievements().catch(err => logger.error({ err }, "Failed to seed achievemen
 
 const TRIBUTE_LINK = "https://tribute.tg/needitbot";
 
+// Free tier: 3 posts per day
+const FREE_DAILY_POST_LIMIT = 3;
+// Premium posts live 30 days, free posts live 7 days
+const FREE_POST_DAYS = 7;
+const PREMIUM_POST_DAYS = 30;
+
 function getCategoryLabel(category: string, lang: Lang): string {
   const cats = t(lang).categories as Record<string, string>;
   return cats[category] ?? category;
+}
+
+async function getTodayPostCount(userId: number): Promise<number> {
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  const rows = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(postsTable)
+    .where(and(eq(postsTable.authorId, userId), gte(postsTable.createdAt, startOfDay)));
+  return Number(rows[0]?.count ?? 0);
 }
 
 async function sendMainMenu(ctx: any, userId: number): Promise<void> {
@@ -109,8 +125,9 @@ bot.on("text", async (ctx) => {
     let msg = lang === "ru" ? "🔥 *Популярные запросы за 24 часа:*\n\n" : "🔥 *Trending requests (last 24h):*\n\n";
     for (const post of trending) {
       const author = await getUserById(post.authorId);
+      const isPrem = author?.isPremium ?? false;
       const authorName = post.isAnonymous ? "Anonymous" : (author?.username ? `@${author.username}` : author?.firstName ?? "User");
-      msg += `📌 *${post.title}*\n${getCategoryLabel(post.category, lang)} · 👍${post.likeCount} 💬${post.answerCount}\n👤 ${authorName}\n\n`;
+      msg += `📌 ${isPrem ? "💎 " : ""}*${post.title}*\n${getCategoryLabel(post.category, lang)} · 👍${post.likeCount} 💬${post.answerCount}\n👤 ${authorName}\n\n`;
     }
     await ctx.reply(msg, { parse_mode: "Markdown" });
     return;
@@ -136,12 +153,16 @@ bot.on("text", async (ctx) => {
   if (text === tr.profileBtn || text === "👤 My Profile" || text === "👤 Мой профиль") {
     const freshUser = await getUserByTelegramId(tgUser.id);
     if (!freshUser) return;
-    await ctx.reply(tr.profile(freshUser as any), {
+    const profileText = tr.profile(freshUser as any);
+    const buttons = [
+      [Markup.button.callback(tr.myPostsBtn, "my_posts"), Markup.button.callback(tr.achievementsBtn, "my_achievements")],
+    ];
+    if (!freshUser.isPremium) {
+      buttons.push([Markup.button.callback(tr.premiumBtn, "get_premium")]);
+    }
+    await ctx.reply(profileText, {
       parse_mode: "Markdown",
-      ...Markup.inlineKeyboard([
-        [Markup.button.callback(tr.myPostsBtn, "my_posts"), Markup.button.callback(tr.achievementsBtn, "my_achievements")],
-        [Markup.button.callback(tr.premiumBtn, "get_premium")],
-      ]),
+      ...Markup.inlineKeyboard(buttons),
     });
     return;
   }
@@ -149,7 +170,7 @@ bot.on("text", async (ctx) => {
   // ======= LEADERBOARD =======
   if (text === tr.leaderboardBtn || text === "⭐ Leaderboard" || text === "⭐ Рейтинг") {
     const leaders = await getLeaderboard();
-    const mapped = leaders.map((u, i) => ({ ...u, rank: i + 1 }));
+    const mapped = leaders.map((u, i) => ({ ...u, rank: i + 1, isPremium: u.isPremium ?? false }));
     await ctx.reply(tr.leaderboard(mapped as any), { parse_mode: "Markdown" });
     return;
   }
@@ -196,6 +217,8 @@ bot.on("text", async (ctx) => {
     if (text.length > 100) { await ctx.reply(tr.titleTooLong); return; }
     const mod = moderateContent(text);
     if (!mod.allowed) { await ctx.reply(tr.contentBlocked, { parse_mode: "Markdown" }); return; }
+    const quality = checkContentQuality(text);
+    if (!quality.ok) { await ctx.reply(tr.qualityError, { parse_mode: "Markdown" }); return; }
     const data = { ...session.data, title: text };
     await setSession(tgUser.id, "create_description", data);
     await ctx.reply(tr.enterDescription, {
@@ -216,23 +239,35 @@ bot.on("text", async (ctx) => {
     if (text.length > 500) { await ctx.reply(tr.descTooLong); return; }
     const mod = moderateContent(text);
     if (!mod.allowed) { await ctx.reply(tr.contentBlocked, { parse_mode: "Markdown" }); return; }
+    const quality = checkContentQuality(text);
+    if (!quality.ok) { await ctx.reply(tr.qualityError, { parse_mode: "Markdown" }); return; }
     const data = { ...session.data, description: text };
-    await setSession(tgUser.id, "create_budget", data);
-    await ctx.reply(tr.enterBudget, {
+    await setSession(tgUser.id, "create_budget_pick", data);
+    // Show currency selection via inline keyboard
+    await ctx.reply(tr.chooseBudgetCurrency, {
       parse_mode: "Markdown",
-      ...Markup.keyboard([[tr.skipBtn, tr.cancelBtn]]).resize(),
+      ...Markup.inlineKeyboard([
+        [
+          Markup.button.callback(tr.budgetRub, "budget_currency_rub"),
+          Markup.button.callback(tr.budgetUsd, "budget_currency_usd"),
+        ],
+        [Markup.button.callback(tr.budgetNone, "budget_currency_none")],
+        [Markup.button.callback(tr.cancelBtn, "cancel")],
+      ]),
     });
     return;
   }
 
-  // ======= STATE: AWAITING BUDGET =======
-  if (session.state === "create_budget") {
+  // ======= STATE: AWAITING BUDGET AMOUNT =======
+  if (session.state === "create_budget_amount") {
     if (text === tr.cancelBtn) {
       await clearSession(tgUser.id);
       await sendMainMenu(ctx, tgUser.id);
       return;
     }
-    const budget = (text === tr.skipBtn || text === "⏭️ Skip" || text === "⏭️ Пропустить") ? null : text;
+    const isSkip = text === tr.skipBtn || text === "⏭️ Skip" || text === "⏭️ Пропустить";
+    const currency = session.data.budgetCurrency as string;
+    const budget = isSkip ? null : `${text} ${currency}`.trim();
     const data = { ...session.data, budget };
     const catLabel = getCategoryLabel(data.category as string, lang);
     await setSession(tgUser.id, "create_confirm", data);
@@ -256,9 +291,11 @@ bot.on("text", async (ctx) => {
     if (text.length < 2) return;
     const mod = moderateContent(text);
     if (!mod.allowed) { await ctx.reply(tr.contentBlocked, { parse_mode: "Markdown" }); return; }
+    const quality = checkContentQuality(text);
+    if (!quality.ok) { await ctx.reply(tr.qualityError, { parse_mode: "Markdown" }); return; }
 
     const postId = session.data.postId as number;
-    const response = await addResponse(postId, user.id, text, user.isAnonymous);
+    await addResponse(postId, user.id, text, user.isAnonymous);
 
     const [post] = await db.select().from(postsTable).where(eq(postsTable.id, postId));
     if (post) {
@@ -266,7 +303,6 @@ bot.on("text", async (ctx) => {
       if (postAuthor && postAuthor.notificationsEnabled && postAuthor.id !== user.id) {
         const responderName = user.isAnonymous ? "Anonymous" : (user.username ? `@${user.username}` : user.firstName);
         await createNotification(postAuthor.id, "new_response", "New Reply!", tr.replyReceived(post.title, responderName, text.substring(0, 100)), post.id, "post");
-        // Try to send notification via bot
         try {
           await bot.telegram.sendMessage(postAuthor.telegramId, tr.replyReceived(post.title, responderName, text), { parse_mode: "Markdown" });
         } catch (_) {}
@@ -275,7 +311,6 @@ bot.on("text", async (ctx) => {
 
     await ctx.reply(tr.replySent, { parse_mode: "Markdown" });
 
-    // Check achievements
     const newAchievements = await checkAndAwardAchievements(user.id);
     for (const ach of newAchievements) {
       await ctx.reply(`🏆 *Achievement Unlocked!*\n${ach.emoji} ${lang === "ru" ? ach.nameRu : ach.name}`, { parse_mode: "Markdown" });
@@ -311,13 +346,57 @@ bot.on("callback_query", async (ctx) => {
     return;
   }
 
+  // Budget currency selection
+  if (data === "budget_currency_rub" || data === "budget_currency_usd") {
+    const session = await getSession(tgUser.id);
+    if (session.state !== "create_budget_pick") return;
+    const currency = data === "budget_currency_rub" ? "₽" : "$";
+    await setSession(tgUser.id, "create_budget_amount", { ...session.data, budgetCurrency: currency });
+    await ctx.reply(tr.enterBudgetAmount(currency), {
+      parse_mode: "Markdown",
+      ...Markup.keyboard([[tr.skipBtn, tr.cancelBtn]]).resize(),
+    });
+    return;
+  }
+
+  if (data === "budget_currency_none") {
+    const session = await getSession(tgUser.id);
+    if (session.state !== "create_budget_pick") return;
+    const sessionData = { ...session.data, budget: null };
+    const catLabel = getCategoryLabel(sessionData.category as string, lang);
+    await setSession(tgUser.id, "create_confirm", sessionData);
+    await ctx.reply(tr.confirmPost(sessionData.title as string, sessionData.description as string, catLabel, null), {
+      parse_mode: "Markdown",
+      ...Markup.inlineKeyboard([
+        [Markup.button.callback(tr.publishBtn, "publish_post")],
+        [Markup.button.callback(tr.cancelBtn, "cancel")],
+      ]),
+    });
+    return;
+  }
+
   // Publish post
   if (data === "publish_post") {
     const session = await getSession(tgUser.id);
     if (session.state !== "create_confirm") return;
     const { title, description, category, budget } = session.data as Record<string, string | null>;
 
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days default
+    // Daily limit check for free users
+    if (!user.isPremium) {
+      const todayCount = await getTodayPostCount(user.id);
+      if (todayCount >= FREE_DAILY_POST_LIMIT) {
+        await ctx.reply(tr.postLimitReached, {
+          parse_mode: "Markdown",
+          ...Markup.inlineKeyboard([[Markup.button.url(tr.getPremiumBtn, TRIBUTE_LINK)]]),
+        });
+        await clearSession(tgUser.id);
+        await sendMainMenu(ctx, tgUser.id);
+        return;
+      }
+    }
+
+    const daysActive = user.isPremium ? PREMIUM_POST_DAYS : FREE_POST_DAYS;
+    const expiresAt = new Date(Date.now() + daysActive * 24 * 60 * 60 * 1000);
 
     await db.insert(postsTable).values({
       authorId: user.id,
@@ -327,6 +406,8 @@ bot.on("callback_query", async (ctx) => {
       budget: budget ?? null,
       status: "active",
       isAnonymous: user.isAnonymous,
+      // Premium users get their posts promoted by default
+      isPromoted: user.isPremium,
       expiresAt,
     });
 
@@ -337,7 +418,6 @@ bot.on("callback_query", async (ctx) => {
     await clearSession(tgUser.id);
     await ctx.reply(tr.postPublished, { parse_mode: "Markdown" });
 
-    // Check achievements
     const freshUser = await getUserByTelegramId(tgUser.id);
     if (freshUser) {
       const newAchievements = await checkAndAwardAchievements(freshUser.id);
@@ -496,7 +576,7 @@ bot.on("callback_query", async (ctx) => {
     const newLang = lang === "en" ? "ru" : "en";
     await db.update(usersTable).set({ language: newLang }).where(eq(usersTable.telegramId, tgUser.id));
     const newTr = t(newLang as Lang);
-    await ctx.reply(newLang === "ru" ? newTr.languageChanged : newTr.languageChanged, { parse_mode: "Markdown" });
+    await ctx.reply(newTr.languageChanged, { parse_mode: "Markdown" });
     await sendMainMenu(ctx, tgUser.id);
     return;
   }
@@ -541,12 +621,12 @@ async function showFeedPost(
   }
 
   const author = await getUserById(post.authorId);
+  const isPremiumAuthor = author?.isPremium ?? false;
   const authorName = post.isAnonymous ? (lang === "ru" ? "Аноним" : "Anonymous") : (author?.username ? `@${author.username}` : author?.firstName ?? "User");
   const catLabel = getCategoryLabel(post.category, lang);
-  const catStr = `${catLabel}`;
   const timeStr = formatTimeAgo(post.createdAt, lang);
 
-  const text = tr.postCard(post.title, post.description, catStr, post.budget, authorName, post.answerCount, post.likeCount, timeStr);
+  const text = tr.postCard(post.title, post.description, catLabel, post.budget, authorName, isPremiumAuthor, post.answerCount, post.likeCount, timeStr);
 
   const catKey = categoryFilter ?? "none";
   const trendKey = trending ? "trending" : "normal";

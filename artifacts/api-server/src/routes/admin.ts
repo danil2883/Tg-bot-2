@@ -102,6 +102,20 @@ router.post("/admin/users/:id/premium", requireAdmin, async (req, res): Promise<
   res.json({ success: true, user });
 });
 
+// Revoke premium
+router.post("/admin/users/:id/revoke-premium", requireAdmin, async (req, res): Promise<void> => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
+  const [user] = await db.update(usersTable)
+    .set({ isPremium: false, premiumExpiresAt: null })
+    .where(eq(usersTable.id, id)).returning();
+  if (!user) { res.status(404).json({ error: "User not found" }); return; }
+  try {
+    await bot.telegram.sendMessage(user.telegramId, "ℹ️ Your NeedIt Premium subscription has ended.", { parse_mode: "Markdown" });
+  } catch (_) {}
+  res.json({ success: true, user });
+});
+
 // Posts list
 router.get("/admin/posts", requireAdmin, async (req, res): Promise<void> => {
   const page = parseInt(req.query.page as string || "1", 10);

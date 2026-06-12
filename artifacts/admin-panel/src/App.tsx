@@ -5,11 +5,33 @@ import { api, type User, type Post, type Report } from "@/lib/api";
 
 const queryClient = new QueryClient();
 
-function StatCard({ label, value, color }: { label: string; value: number; color: string }) {
+function Badge({ children, variant }: { children: React.ReactNode; variant: "premium" | "banned" | "free" | "hidden" | "pinned" | "promoted" | "active" | "danger" }) {
+  const styles: Record<string, string> = {
+    premium: "bg-amber-500/15 text-amber-400 border border-amber-500/30",
+    banned: "bg-red-500/15 text-red-400 border border-red-500/30",
+    free: "bg-zinc-700/50 text-zinc-400 border border-zinc-600/30",
+    hidden: "bg-red-500/15 text-red-400 border border-red-500/30",
+    pinned: "bg-blue-500/15 text-blue-400 border border-blue-500/30",
+    promoted: "bg-purple-500/15 text-purple-400 border border-purple-500/30",
+    active: "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30",
+    danger: "bg-red-500/15 text-red-400 border border-red-500/30",
+  };
   return (
-    <div className={`rounded-xl border border-white/10 bg-card p-5 flex flex-col gap-1`}>
-      <span className="text-xs text-muted-foreground uppercase tracking-widest">{label}</span>
-      <span className={`text-3xl font-bold ${color}`}>{value.toLocaleString()}</span>
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${styles[variant]}`}>
+      {children}
+    </span>
+  );
+}
+
+function StatCard({ label, value, icon, sub }: { label: string; value: number | string; icon: string; sub?: string }) {
+  return (
+    <div className="rounded-2xl border border-white/8 bg-[#141414] p-5 flex gap-4 items-start">
+      <div className="text-2xl mt-0.5">{icon}</div>
+      <div>
+        <div className="text-2xl font-bold tracking-tight">{typeof value === "number" ? value.toLocaleString() : value}</div>
+        <div className="text-sm text-zinc-400 mt-0.5">{label}</div>
+        {sub && <div className="text-xs text-zinc-600 mt-1">{sub}</div>}
+      </div>
     </div>
   );
 }
@@ -17,20 +39,32 @@ function StatCard({ label, value, color }: { label: string; value: number; color
 function Dashboard() {
   const { data, isLoading } = useQuery({ queryKey: ["stats"], queryFn: api.getStats, refetchInterval: 30000 });
 
-  if (isLoading) return <div className="text-muted-foreground animate-pulse">Loading stats...</div>;
+  if (isLoading) return (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 animate-pulse">
+      {[...Array(7)].map((_, i) => (
+        <div key={i} className="rounded-2xl border border-white/8 bg-[#141414] h-24" />
+      ))}
+    </div>
+  );
   if (!data) return null;
 
+  const healthPct = data.totalUsers > 0 ? Math.round((data.premiumUsers / data.totalUsers) * 100) : 0;
+
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Dashboard</h1>
+    <div className="space-y-8">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
+        <p className="text-sm text-zinc-500 mt-1">Live overview — auto-refreshes every 30s</p>
+      </div>
+
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <StatCard label="Total Users" value={data.totalUsers} color="text-primary" />
-        <StatCard label="Total Posts" value={data.totalPosts} color="text-chart-2" />
-        <StatCard label="Total Responses" value={data.totalResponses} color="text-chart-3" />
-        <StatCard label="Pending Reports" value={data.pendingReports} color="text-destructive" />
-        <StatCard label="Premium Users" value={data.premiumUsers} color="text-chart-4" />
-        <StatCard label="Banned Users" value={data.bannedUsers} color="text-destructive" />
-        <StatCard label="Hidden Posts" value={data.hiddenPosts} color="text-chart-3" />
+        <StatCard label="Total Users" value={data.totalUsers} icon="👥" sub={`${healthPct}% premium`} />
+        <StatCard label="Total Posts" value={data.totalPosts} icon="📢" />
+        <StatCard label="Responses" value={data.totalResponses} icon="💬" />
+        <StatCard label="Pending Reports" value={data.pendingReports} icon="🚩" sub={data.pendingReports > 0 ? "Needs review" : "All clear"} />
+        <StatCard label="Premium Users" value={data.premiumUsers} icon="💎" />
+        <StatCard label="Banned Users" value={data.bannedUsers} icon="🚫" />
+        <StatCard label="Hidden Posts" value={data.hiddenPosts} icon="👁" />
       </div>
 
       <BroadcastBox />
@@ -50,7 +84,7 @@ function BroadcastBox() {
       const r = await api.broadcast(msg);
       setResult(r);
       setMsg("");
-    } catch (e) {
+    } catch {
       alert("Broadcast failed");
     } finally {
       setLoading(false);
@@ -58,25 +92,28 @@ function BroadcastBox() {
   }
 
   return (
-    <div className="rounded-xl border border-white/10 bg-card p-5 space-y-3">
-      <h2 className="font-semibold text-lg">📢 Broadcast Message</h2>
+    <div className="rounded-2xl border border-white/8 bg-[#141414] p-6 space-y-4">
+      <div>
+        <h2 className="font-semibold text-base">Broadcast Message</h2>
+        <p className="text-xs text-zinc-500 mt-0.5">Send a message to all users via the bot</p>
+      </div>
       <textarea
-        className="w-full rounded-lg bg-secondary border border-border p-3 text-sm resize-none h-24 focus:outline-none focus:ring-1 focus:ring-primary"
-        placeholder="Send a message to all users..."
+        className="w-full rounded-xl bg-[#1c1c1c] border border-white/8 p-3 text-sm resize-none h-24 focus:outline-none focus:ring-1 focus:ring-blue-500/50 placeholder:text-zinc-600"
+        placeholder="Type your broadcast message here..."
         value={msg}
         onChange={e => setMsg(e.target.value)}
       />
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-4">
         <button
           onClick={send}
           disabled={loading || !msg.trim()}
-          className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50 hover:opacity-90 transition"
+          className="px-5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium disabled:opacity-40 transition-colors"
         >
           {loading ? "Sending..." : "Send to All"}
         </button>
         {result && (
-          <span className="text-sm text-chart-2">
-            Sent: {result.sent}/{result.total} · Failed: {result.failed}
+          <span className="text-sm text-emerald-400">
+            Sent {result.sent}/{result.total} · {result.failed} failed
           </span>
         )}
       </div>
@@ -84,15 +121,47 @@ function BroadcastBox() {
   );
 }
 
+function SearchInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <div className="relative">
+      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 text-sm">🔍</span>
+      <input
+        type="text"
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="w-full pl-9 pr-4 py-2 rounded-xl bg-[#1c1c1c] border border-white/8 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500/50 placeholder:text-zinc-600"
+      />
+    </div>
+  );
+}
+
+function UserAvatar({ name }: { name: string }) {
+  const initials = name.split(" ").map(p => p[0]).join("").toUpperCase().slice(0, 2);
+  const colors = ["bg-blue-600", "bg-purple-600", "bg-amber-600", "bg-emerald-600", "bg-red-600"];
+  const color = colors[name.charCodeAt(0) % colors.length];
+  return (
+    <div className={`w-8 h-8 rounded-full ${color} flex items-center justify-center text-xs font-bold text-white flex-shrink-0`}>
+      {initials || "?"}
+    </div>
+  );
+}
+
 function UsersPage() {
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<User | null>(null);
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["users", page], queryFn: () => api.getUsers(page) });
 
-  const [banReason, setBanReason] = useState("");
   const [msgText, setMsgText] = useState("");
   const [premiumDays, setPremiumDays] = useState("30");
+
+  const filtered = data?.users.filter(u =>
+    !search || u.firstName.toLowerCase().includes(search.toLowerCase()) ||
+    u.username?.toLowerCase().includes(search.toLowerCase()) ||
+    String(u.telegramId).includes(search)
+  ) ?? [];
 
   async function ban(user: User) {
     const reason = prompt("Ban reason:", "Violation of community guidelines") ?? "";
@@ -105,14 +174,20 @@ function UsersPage() {
   async function unban(user: User) {
     await api.unbanUser(user.id);
     qc.invalidateQueries({ queryKey: ["users"] });
-    setSelected(null);
+    setSelected(s => s?.id === user.id ? { ...s, isBanned: false } : s);
   }
 
   async function grantPremium(user: User) {
     const days = parseInt(premiumDays, 10);
     await api.grantPremium(user.id, days);
     qc.invalidateQueries({ queryKey: ["users"] });
-    alert(`Premium granted for ${days} days`);
+    setSelected(s => s?.id === user.id ? { ...s, isPremium: true } : s);
+  }
+
+  async function revokePremium(user: User) {
+    await api.revokePremium(user.id);
+    qc.invalidateQueries({ queryKey: ["users"] });
+    setSelected(s => s?.id === user.id ? { ...s, isPremium: false } : s);
   }
 
   async function sendMsg(user: User) {
@@ -122,96 +197,156 @@ function UsersPage() {
     alert("Message sent!");
   }
 
-  if (isLoading) return <div className="text-muted-foreground animate-pulse">Loading users...</div>;
-
   const totalPages = Math.ceil((data?.total ?? 0) / 20);
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Users <span className="text-muted-foreground text-base font-normal">({data?.total ?? 0} total)</span></h1>
+    <div className="space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Users</h1>
+          <p className="text-sm text-zinc-500 mt-0.5">{data?.total ?? 0} total</p>
+        </div>
+      </div>
+
+      <SearchInput value={search} onChange={setSearch} placeholder="Search by name, username or Telegram ID..." />
 
       <div className="flex gap-4">
-        <div className="flex-1 rounded-xl border border-white/10 bg-card overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border bg-secondary/50">
-                <th className="text-left p-3 font-medium text-muted-foreground">User</th>
-                <th className="text-left p-3 font-medium text-muted-foreground">Stats</th>
-                <th className="text-left p-3 font-medium text-muted-foreground">Status</th>
-                <th className="text-left p-3 font-medium text-muted-foreground">Joined</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data?.users.map(user => (
-                <tr
-                  key={user.id}
-                  className={`border-b border-border/50 cursor-pointer hover:bg-secondary/30 transition ${selected?.id === user.id ? "bg-secondary/50" : ""}`}
-                  onClick={() => setSelected(user)}
-                >
-                  <td className="p-3">
-                    <div className="font-medium">{user.firstName} {user.lastName ?? ""}</div>
-                    <div className="text-muted-foreground text-xs">{user.username ? `@${user.username}` : `ID: ${user.telegramId}`}</div>
-                  </td>
-                  <td className="p-3 text-xs text-muted-foreground">
-                    ⭐{user.rating} · 📢{user.requestCount} · 💬{user.answerCount}
-                  </td>
-                  <td className="p-3">
-                    <div className="flex gap-1 flex-wrap">
-                      {user.isPremium && <span className="px-1.5 py-0.5 rounded text-xs bg-chart-4/20 text-chart-4">💎 Premium</span>}
-                      {user.isBanned && <span className="px-1.5 py-0.5 rounded text-xs bg-destructive/20 text-destructive">🚫 Banned</span>}
-                      {!user.isPremium && !user.isBanned && <span className="px-1.5 py-0.5 rounded text-xs bg-muted text-muted-foreground">Free</span>}
-                    </div>
-                  </td>
-                  <td className="p-3 text-xs text-muted-foreground">{new Date(user.createdAt).toLocaleDateString()}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="flex-1 rounded-2xl border border-white/8 bg-[#141414] overflow-hidden min-w-0">
+          {isLoading ? (
+            <div className="p-8 text-center text-zinc-500 text-sm animate-pulse">Loading...</div>
+          ) : (
+            <>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-white/8">
+                    <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">User</th>
+                    <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Activity</th>
+                    <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Status</th>
+                    <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Joined</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {filtered.map(user => (
+                    <tr
+                      key={user.id}
+                      className={`cursor-pointer hover:bg-white/3 transition-colors ${selected?.id === user.id ? "bg-white/5" : ""}`}
+                      onClick={() => setSelected(user)}
+                    >
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <UserAvatar name={user.firstName} />
+                          <div>
+                            <div className="font-medium text-sm flex items-center gap-1.5">
+                              {user.firstName} {user.lastName ?? ""}
+                              {user.isPremium && <span className="text-amber-400 text-xs">💎</span>}
+                            </div>
+                            <div className="text-zinc-500 text-xs">{user.username ? `@${user.username}` : `ID: ${user.telegramId}`}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-zinc-400">
+                        <div>⭐ {user.rating} pts</div>
+                        <div className="text-zinc-600">📢 {user.requestCount} · 💬 {user.answerCount}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        {user.isPremium && <Badge variant="premium">💎 Premium</Badge>}
+                        {user.isBanned && <Badge variant="banned">Banned</Badge>}
+                        {!user.isPremium && !user.isBanned && <Badge variant="free">Free</Badge>}
+                      </td>
+                      <td className="px-4 py-3 text-xs text-zinc-500">{new Date(user.createdAt).toLocaleDateString()}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
 
-          <div className="flex items-center justify-between p-3 border-t border-border">
-            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1 rounded bg-secondary text-sm disabled:opacity-40">Prev</button>
-            <span className="text-sm text-muted-foreground">Page {page}/{totalPages}</span>
-            <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="px-3 py-1 rounded bg-secondary text-sm disabled:opacity-40">Next</button>
-          </div>
+              <div className="flex items-center justify-between px-4 py-3 border-t border-white/8">
+                <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1.5 rounded-lg bg-[#1c1c1c] border border-white/8 text-sm disabled:opacity-40 hover:bg-white/5 transition-colors">
+                  Previous
+                </button>
+                <span className="text-sm text-zinc-500">Page {page} of {totalPages || 1}</span>
+                <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="px-3 py-1.5 rounded-lg bg-[#1c1c1c] border border-white/8 text-sm disabled:opacity-40 hover:bg-white/5 transition-colors">
+                  Next
+                </button>
+              </div>
+            </>
+          )}
         </div>
 
         {selected && (
-          <div className="w-72 rounded-xl border border-white/10 bg-card p-4 space-y-4 shrink-0">
+          <div className="w-72 rounded-2xl border border-white/8 bg-[#141414] p-5 space-y-5 shrink-0 self-start">
             <div className="flex items-start justify-between">
-              <div>
-                <div className="font-semibold">{selected.firstName}</div>
-                <div className="text-xs text-muted-foreground">{selected.username ? `@${selected.username}` : `ID: ${selected.telegramId}`}</div>
+              <div className="flex items-center gap-3">
+                <UserAvatar name={selected.firstName} />
+                <div>
+                  <div className="font-semibold text-sm">{selected.firstName} {selected.lastName ?? ""}</div>
+                  <div className="text-zinc-500 text-xs">{selected.username ? `@${selected.username}` : `#${selected.telegramId}`}</div>
+                </div>
               </div>
-              <button onClick={() => setSelected(null)} className="text-muted-foreground hover:text-foreground text-lg">×</button>
+              <button onClick={() => setSelected(null)} className="text-zinc-600 hover:text-zinc-300 text-xl leading-none transition-colors">×</button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="bg-secondary rounded p-2"><div className="text-muted-foreground">Rating</div><div className="font-bold text-primary">{selected.rating}</div></div>
-              <div className="bg-secondary rounded p-2"><div className="text-muted-foreground">Posts</div><div className="font-bold">{selected.requestCount}</div></div>
-              <div className="bg-secondary rounded p-2"><div className="text-muted-foreground">Answers</div><div className="font-bold">{selected.answerCount}</div></div>
-              <div className="bg-secondary rounded p-2"><div className="text-muted-foreground">Likes</div><div className="font-bold">{selected.likeCount}</div></div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Premium</div>
-              <div className="flex gap-2">
-                <input type="number" value={premiumDays} onChange={e => setPremiumDays(e.target.value)} className="w-16 rounded bg-secondary border border-border p-1 text-sm text-center" />
-                <button onClick={() => grantPremium(selected)} className="flex-1 px-2 py-1 rounded bg-chart-4/20 text-chart-4 text-xs hover:bg-chart-4/30 transition">Grant {premiumDays}d</button>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Message</div>
-              <textarea value={msgText} onChange={e => setMsgText(e.target.value)} className="w-full rounded bg-secondary border border-border p-2 text-xs resize-none h-16" placeholder="Message text..." />
-              <button onClick={() => sendMsg(selected)} disabled={!msgText.trim()} className="w-full px-2 py-1.5 rounded bg-primary/20 text-primary text-xs disabled:opacity-40 hover:bg-primary/30 transition">Send Message</button>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { label: "Rating", value: selected.rating, accent: true },
+                { label: "Posts", value: selected.requestCount },
+                { label: "Answers", value: selected.answerCount },
+                { label: "Likes", value: selected.likeCount },
+              ].map(s => (
+                <div key={s.label} className="rounded-xl bg-[#1c1c1c] border border-white/5 p-3">
+                  <div className="text-xs text-zinc-500">{s.label}</div>
+                  <div className={`text-lg font-bold mt-0.5 ${s.accent ? "text-blue-400" : ""}`}>{s.value}</div>
+                </div>
+              ))}
             </div>
 
             <div className="space-y-2">
-              <div className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Moderation</div>
-              {selected.isBanned ? (
-                <button onClick={() => unban(selected)} className="w-full px-2 py-1.5 rounded bg-chart-2/20 text-chart-2 text-xs hover:bg-chart-2/30 transition">✅ Unban User</button>
+              <div className="text-xs font-medium text-zinc-500 uppercase tracking-wider">Premium</div>
+              {selected.isPremium ? (
+                <button onClick={() => revokePremium(selected)} className="w-full py-2 rounded-xl bg-amber-500/10 text-amber-400 text-sm hover:bg-amber-500/20 transition-colors border border-amber-500/20">
+                  Revoke Premium
+                </button>
               ) : (
-                <button onClick={() => ban(selected)} className="w-full px-2 py-1.5 rounded bg-destructive/20 text-destructive text-xs hover:bg-destructive/30 transition">🚫 Ban User</button>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    value={premiumDays}
+                    onChange={e => setPremiumDays(e.target.value)}
+                    className="w-16 rounded-lg bg-[#1c1c1c] border border-white/8 p-2 text-sm text-center focus:outline-none focus:ring-1 focus:ring-blue-500/50"
+                  />
+                  <button onClick={() => grantPremium(selected)} className="flex-1 py-2 rounded-xl bg-amber-500/10 text-amber-400 text-sm hover:bg-amber-500/20 transition-colors border border-amber-500/20">
+                    Grant {premiumDays}d
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-zinc-500 uppercase tracking-wider">Send Message</div>
+              <textarea
+                value={msgText}
+                onChange={e => setMsgText(e.target.value)}
+                className="w-full rounded-xl bg-[#1c1c1c] border border-white/8 p-3 text-xs resize-none h-16 focus:outline-none focus:ring-1 focus:ring-blue-500/50 placeholder:text-zinc-600"
+                placeholder="Message text..."
+              />
+              <button
+                onClick={() => sendMsg(selected)}
+                disabled={!msgText.trim()}
+                className="w-full py-2 rounded-xl bg-blue-600/20 text-blue-400 text-sm disabled:opacity-40 hover:bg-blue-600/30 transition-colors border border-blue-500/20"
+              >
+                Send via Bot
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-medium text-zinc-500 uppercase tracking-wider">Moderation</div>
+              {selected.isBanned ? (
+                <button onClick={() => unban(selected)} className="w-full py-2 rounded-xl bg-emerald-500/10 text-emerald-400 text-sm hover:bg-emerald-500/20 transition-colors border border-emerald-500/20">
+                  Unban User
+                </button>
+              ) : (
+                <button onClick={() => ban(selected)} className="w-full py-2 rounded-xl bg-red-500/10 text-red-400 text-sm hover:bg-red-500/20 transition-colors border border-red-500/20">
+                  Ban User
+                </button>
               )}
             </div>
           </div>
@@ -223,8 +358,15 @@ function UsersPage() {
 
 function PostsPage() {
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["posts", page], queryFn: () => api.getPosts(page) });
+
+  const filtered = data?.posts.filter(p =>
+    !search || p.title.toLowerCase().includes(search.toLowerCase()) ||
+    p.description.toLowerCase().includes(search.toLowerCase()) ||
+    p.category.toLowerCase().includes(search.toLowerCase())
+  ) ?? [];
 
   async function hide(post: Post) {
     const reason = prompt("Hide reason:", "Content violation") ?? "";
@@ -243,66 +385,89 @@ function PostsPage() {
     qc.invalidateQueries({ queryKey: ["posts"] });
   }
 
-  if (isLoading) return <div className="text-muted-foreground animate-pulse">Loading posts...</div>;
   const totalPages = Math.ceil((data?.total ?? 0) / 20);
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-bold">Posts <span className="text-muted-foreground text-base font-normal">({data?.total ?? 0} total)</span></h1>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">Posts</h1>
+        <p className="text-sm text-zinc-500 mt-0.5">{data?.total ?? 0} total</p>
+      </div>
 
-      <div className="rounded-xl border border-white/10 bg-card overflow-hidden">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-border bg-secondary/50">
-              <th className="text-left p-3 font-medium text-muted-foreground">Post</th>
-              <th className="text-left p-3 font-medium text-muted-foreground">Stats</th>
-              <th className="text-left p-3 font-medium text-muted-foreground">Status</th>
-              <th className="text-left p-3 font-medium text-muted-foreground">Date</th>
-              <th className="text-left p-3 font-medium text-muted-foreground">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data?.posts.map(post => (
-              <tr key={post.id} className="border-b border-border/50">
-                <td className="p-3 max-w-xs">
-                  <div className="font-medium truncate">{post.title}</div>
-                  <div className="text-muted-foreground text-xs truncate">{post.description.substring(0, 80)}</div>
-                  <div className="text-xs text-primary mt-0.5">{post.category}</div>
-                </td>
-                <td className="p-3 text-xs text-muted-foreground">
-                  👁{post.viewCount} · 💬{post.answerCount} · 👍{post.likeCount} · 🚩{post.reportCount}
-                </td>
-                <td className="p-3">
-                  <div className="flex gap-1 flex-wrap">
-                    {post.isHidden && <span className="px-1.5 py-0.5 rounded text-xs bg-destructive/20 text-destructive">Hidden</span>}
-                    {post.isPinned && <span className="px-1.5 py-0.5 rounded text-xs bg-chart-3/20 text-chart-3">📌 Pinned</span>}
-                    {post.isPromoted && <span className="px-1.5 py-0.5 rounded text-xs bg-primary/20 text-primary">🚀 Promoted</span>}
-                    {!post.isHidden && !post.isPinned && !post.isPromoted && <span className="px-1.5 py-0.5 rounded text-xs bg-muted text-muted-foreground">{post.status}</span>}
-                  </div>
-                </td>
-                <td className="p-3 text-xs text-muted-foreground">{new Date(post.createdAt).toLocaleDateString()}</td>
-                <td className="p-3">
-                  <div className="flex gap-1">
-                    <button onClick={() => pin(post)} className={`px-2 py-1 rounded text-xs transition ${post.isPinned ? "bg-chart-3/30 text-chart-3" : "bg-secondary hover:bg-secondary/80"}`}>
-                      {post.isPinned ? "Unpin" : "📌 Pin"}
-                    </button>
-                    {post.isHidden ? (
-                      <button onClick={() => unhide(post)} className="px-2 py-1 rounded text-xs bg-chart-2/20 text-chart-2 hover:bg-chart-2/30 transition">Show</button>
-                    ) : (
-                      <button onClick={() => hide(post)} className="px-2 py-1 rounded text-xs bg-destructive/20 text-destructive hover:bg-destructive/30 transition">Hide</button>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <SearchInput value={search} onChange={setSearch} placeholder="Search by title, description or category..." />
 
-        <div className="flex items-center justify-between p-3 border-t border-border">
-          <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1 rounded bg-secondary text-sm disabled:opacity-40">Prev</button>
-          <span className="text-sm text-muted-foreground">Page {page}/{totalPages}</span>
-          <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="px-3 py-1 rounded bg-secondary text-sm disabled:opacity-40">Next</button>
-        </div>
+      <div className="rounded-2xl border border-white/8 bg-[#141414] overflow-hidden">
+        {isLoading ? (
+          <div className="p-8 text-center text-zinc-500 text-sm animate-pulse">Loading...</div>
+        ) : (
+          <>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-white/8">
+                  <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Post</th>
+                  <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Stats</th>
+                  <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Status</th>
+                  <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Date</th>
+                  <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {filtered.map(post => (
+                  <tr key={post.id} className="hover:bg-white/3 transition-colors">
+                    <td className="px-4 py-3 max-w-xs">
+                      <div className="font-medium truncate text-sm">{post.title}</div>
+                      <div className="text-zinc-500 text-xs truncate mt-0.5">{post.description.substring(0, 80)}</div>
+                      <span className="inline-block mt-1 text-xs text-blue-400 bg-blue-500/10 px-1.5 py-0.5 rounded">{post.category}</span>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-zinc-400 whitespace-nowrap">
+                      <div>👁 {post.viewCount}</div>
+                      <div className="text-zinc-600">💬 {post.answerCount} · 👍 {post.likeCount}</div>
+                      {post.reportCount > 0 && <div className="text-red-400">🚩 {post.reportCount}</div>}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex flex-col gap-1">
+                        {post.isHidden && <Badge variant="hidden">Hidden</Badge>}
+                        {post.isPinned && <Badge variant="pinned">Pinned</Badge>}
+                        {post.isPromoted && <Badge variant="promoted">Promoted</Badge>}
+                        {!post.isHidden && !post.isPinned && !post.isPromoted && <Badge variant="active">{post.status}</Badge>}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-zinc-500 whitespace-nowrap">{new Date(post.createdAt).toLocaleDateString()}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex gap-1.5">
+                        <button
+                          onClick={() => pin(post)}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${post.isPinned ? "bg-blue-500/20 text-blue-400 hover:bg-blue-500/30 border border-blue-500/20" : "bg-[#1c1c1c] border border-white/8 hover:bg-white/5"}`}
+                        >
+                          {post.isPinned ? "Unpin" : "Pin"}
+                        </button>
+                        {post.isHidden ? (
+                          <button onClick={() => unhide(post)} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border border-emerald-500/20 transition-colors">
+                            Show
+                          </button>
+                        ) : (
+                          <button onClick={() => hide(post)} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20 transition-colors">
+                            Hide
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            <div className="flex items-center justify-between px-4 py-3 border-t border-white/8">
+              <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1.5 rounded-lg bg-[#1c1c1c] border border-white/8 text-sm disabled:opacity-40 hover:bg-white/5 transition-colors">
+                Previous
+              </button>
+              <span className="text-sm text-zinc-500">Page {page} of {totalPages || 1}</span>
+              <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="px-3 py-1.5 rounded-lg bg-[#1c1c1c] border border-white/8 text-sm disabled:opacity-40 hover:bg-white/5 transition-colors">
+                Next
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );
@@ -319,101 +484,133 @@ function ReportsPage() {
     qc.invalidateQueries({ queryKey: ["reports"] });
   }
 
-  if (isLoading) return <div className="text-muted-foreground animate-pulse">Loading reports...</div>;
   const totalPages = Math.ceil((data?.total ?? 0) / 20);
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-bold">
-        Reports
-        <span className="ml-2 px-2 py-0.5 rounded-full bg-destructive/20 text-destructive text-sm font-normal">{data?.total ?? 0} pending</span>
-      </h1>
+    <div className="space-y-5">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Reports
+          {(data?.total ?? 0) > 0 && (
+            <span className="ml-3 px-2 py-0.5 rounded-full bg-red-500/15 text-red-400 text-sm font-normal border border-red-500/30">
+              {data?.total} pending
+            </span>
+          )}
+        </h1>
+        <p className="text-sm text-zinc-500 mt-0.5">Review flagged content from users</p>
+      </div>
 
-      <div className="rounded-xl border border-white/10 bg-card overflow-hidden">
-        {!data?.reports.length ? (
-          <div className="p-8 text-center text-muted-foreground">✅ No pending reports</div>
-        ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border bg-secondary/50">
-                <th className="text-left p-3 font-medium text-muted-foreground">Report</th>
-                <th className="text-left p-3 font-medium text-muted-foreground">Target</th>
-                <th className="text-left p-3 font-medium text-muted-foreground">Reason</th>
-                <th className="text-left p-3 font-medium text-muted-foreground">Date</th>
-                <th className="text-left p-3 font-medium text-muted-foreground">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.reports.map(report => (
-                <tr key={report.id} className="border-b border-border/50">
-                  <td className="p-3 text-xs text-muted-foreground">From user #{report.reporterId}</td>
-                  <td className="p-3 text-xs">
-                    <span className="px-1.5 py-0.5 rounded bg-secondary">{report.targetType}</span>
-                    <span className="ml-1 text-muted-foreground">#{report.targetId}</span>
-                  </td>
-                  <td className="p-3">
-                    <span className="px-1.5 py-0.5 rounded bg-destructive/10 text-destructive text-xs">{report.reason}</span>
-                  </td>
-                  <td className="p-3 text-xs text-muted-foreground">{new Date(report.createdAt).toLocaleDateString()}</td>
-                  <td className="p-3">
-                    <div className="flex gap-1">
-                      <button onClick={() => review(report, "actioned")} className="px-2 py-1 rounded text-xs bg-destructive/20 text-destructive hover:bg-destructive/30 transition">Action</button>
-                      <button onClick={() => review(report, "dismissed")} className="px-2 py-1 rounded text-xs bg-secondary hover:bg-secondary/80 transition">Dismiss</button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-
-        {totalPages > 1 && (
-          <div className="flex items-center justify-between p-3 border-t border-border">
-            <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1 rounded bg-secondary text-sm disabled:opacity-40">Prev</button>
-            <span className="text-sm text-muted-foreground">Page {page}/{totalPages}</span>
-            <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="px-3 py-1 rounded bg-secondary text-sm disabled:opacity-40">Next</button>
+      <div className="rounded-2xl border border-white/8 bg-[#141414] overflow-hidden">
+        {isLoading ? (
+          <div className="p-8 text-center text-zinc-500 text-sm animate-pulse">Loading...</div>
+        ) : !data?.reports.length ? (
+          <div className="p-12 text-center">
+            <div className="text-3xl mb-3">✅</div>
+            <div className="text-zinc-400 font-medium">No pending reports</div>
+            <div className="text-zinc-600 text-sm mt-1">All caught up!</div>
           </div>
+        ) : (
+          <>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-white/8">
+                  <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Reporter</th>
+                  <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Target</th>
+                  <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Reason</th>
+                  <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Date</th>
+                  <th className="text-left px-4 py-3 font-medium text-zinc-500 text-xs uppercase tracking-wider">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {data.reports.map(report => (
+                  <tr key={report.id} className="hover:bg-white/3 transition-colors">
+                    <td className="px-4 py-3 text-xs text-zinc-400">User #{report.reporterId}</td>
+                    <td className="px-4 py-3 text-xs">
+                      <span className="px-2 py-0.5 rounded bg-[#1c1c1c] border border-white/8 text-zinc-400">{report.targetType}</span>
+                      <span className="ml-1.5 text-zinc-600">#{report.targetId}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge variant="danger">{report.reason}</Badge>
+                    </td>
+                    <td className="px-4 py-3 text-xs text-zinc-500">{new Date(report.createdAt).toLocaleDateString()}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex gap-1.5">
+                        <button onClick={() => review(report, "actioned")} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/20 transition-colors">
+                          Take Action
+                        </button>
+                        <button onClick={() => review(report, "dismissed")} className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[#1c1c1c] border border-white/8 hover:bg-white/5 transition-colors">
+                          Dismiss
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between px-4 py-3 border-t border-white/8">
+                <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} className="px-3 py-1.5 rounded-lg bg-[#1c1c1c] border border-white/8 text-sm disabled:opacity-40 hover:bg-white/5 transition-colors">
+                  Previous
+                </button>
+                <span className="text-sm text-zinc-500">Page {page} of {totalPages}</span>
+                <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="px-3 py-1.5 rounded-lg bg-[#1c1c1c] border border-white/8 text-sm disabled:opacity-40 hover:bg-white/5 transition-colors">
+                  Next
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>
   );
 }
 
-function Sidebar() {
+function NavItem({ href, icon, label, badge }: { href: string; icon: string; label: string; badge?: number }) {
   const [location] = useLocation();
-  const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+  const isActive = location === href;
+  return (
+    <Link
+      href={href}
+      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+        isActive
+          ? "bg-white/10 text-white"
+          : "text-zinc-400 hover:text-zinc-200 hover:bg-white/5"
+      }`}
+    >
+      <span className="text-base">{icon}</span>
+      <span className="flex-1">{label}</span>
+      {badge !== undefined && badge > 0 && (
+        <span className="px-1.5 py-0.5 rounded-full bg-red-500/20 text-red-400 text-xs font-medium border border-red-500/20">
+          {badge}
+        </span>
+      )}
+    </Link>
+  );
+}
 
-  const items = [
-    { href: "/", label: "Dashboard", icon: "📊" },
-    { href: "/users", label: "Users", icon: "👥" },
-    { href: "/posts", label: "Posts", icon: "📢" },
-    { href: "/reports", label: "Reports", icon: "🚩" },
-  ];
+function Sidebar() {
+  const { data } = useQuery({ queryKey: ["stats"], queryFn: api.getStats, refetchInterval: 60000 });
 
   return (
-    <aside className="w-56 min-h-screen bg-sidebar border-r border-sidebar-border flex flex-col">
-      <div className="p-4 border-b border-sidebar-border">
-        <div className="text-lg font-bold text-primary">NeedIt</div>
-        <div className="text-xs text-muted-foreground">Admin Panel</div>
+    <aside className="w-60 min-h-screen bg-[#0a0a0a] border-r border-white/8 flex flex-col">
+      <div className="p-5 border-b border-white/8">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-sm font-bold text-white">N</div>
+          <div>
+            <div className="text-sm font-semibold">NeedIt</div>
+            <div className="text-xs text-zinc-500">Admin Panel</div>
+          </div>
+        </div>
       </div>
-      <nav className="flex-1 p-3 space-y-1">
-        {items.map(item => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
-              location === item.href
-                ? "bg-primary/20 text-primary font-medium"
-                : "text-sidebar-foreground hover:bg-sidebar-accent"
-            }`}
-          >
-            <span>{item.icon}</span>
-            {item.label}
-          </Link>
-        ))}
+      <nav className="flex-1 p-3 space-y-0.5">
+        <NavItem href="/" icon="📊" label="Dashboard" />
+        <NavItem href="/users" icon="👥" label="Users" />
+        <NavItem href="/posts" icon="📢" label="Posts" />
+        <NavItem href="/reports" icon="🚩" label="Reports" badge={data?.pendingReports} />
       </nav>
-      <div className="p-4 border-t border-sidebar-border text-xs text-muted-foreground">
-        NeedIt Bot v1.0
+      <div className="p-4 border-t border-white/8">
+        <div className="text-xs text-zinc-600">v1.0 · NeedIt Bot</div>
       </div>
     </aside>
   );
@@ -421,9 +618,9 @@ function Sidebar() {
 
 function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen">
+    <div className="flex min-h-screen bg-[#0d0d0d]">
       <Sidebar />
-      <main className="flex-1 p-6 overflow-auto">{children}</main>
+      <main className="flex-1 p-8 overflow-auto">{children}</main>
     </div>
   );
 }
@@ -437,7 +634,7 @@ function Router() {
         <Route path="/posts" component={PostsPage} />
         <Route path="/reports" component={ReportsPage} />
         <Route>
-          <div className="text-muted-foreground">Page not found</div>
+          <div className="text-zinc-500">Page not found</div>
         </Route>
       </Switch>
     </Layout>

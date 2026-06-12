@@ -26,7 +26,11 @@ const translations = {
     },
     enterTitle: "✏️ *Enter a title for your request:*\n\n_(max 100 characters)_",
     enterDescription: "📝 *Describe your request in detail:*\n\n_(max 500 characters)_",
-    enterBudget: "💰 *Enter your budget* (optional):\n\nExamples: $50, 100 USD, free, negotiable\n\nOr tap *Skip* to leave blank.",
+    chooseBudgetCurrency: "💰 *Do you have a budget for this request?*\n\nSelect a currency or skip:",
+    budgetRub: "₽ Rubles",
+    budgetUsd: "$ Dollars",
+    budgetNone: "No budget",
+    enterBudgetAmount: (currency: string) => `💰 *Enter the amount in ${currency}:*\n\nExample: 500\n\nOr tap *Skip* to leave blank.`,
     skipBtn: "⏭️ Skip",
     backBtn: "◀️ Back",
     cancelBtn: "❌ Cancel",
@@ -35,8 +39,8 @@ const translations = {
     publishBtn: "🚀 Publish",
     editBtn: "✏️ Edit",
     postPublished: "🎉 *Your request has been published!*\nOthers can now see and respond to it.",
-    postCard: (title: string, desc: string, cat: string, budget: string | null, author: string, answers: number, likes: number, time: string) =>
-      `📌 *${title}*\n\n${desc}\n\n📂 ${cat}${budget ? `\n💰 Budget: ${budget}` : ""}\n👤 ${author}\n💬 ${answers} answers · 👍 ${likes} likes\n🕐 ${time}`,
+    postCard: (title: string, desc: string, cat: string, budget: string | null, author: string, isPremiumAuthor: boolean, answers: number, likes: number, time: string) =>
+      `📌 *${title}*\n\n${desc}\n\n📂 ${cat}${budget ? `\n💰 Budget: ${budget}` : ""}\n👤 ${isPremiumAuthor ? "💎 " : ""}${author}\n💬 ${answers} answers · 👍 ${likes} likes\n🕐 ${time}`,
     likeBtn: "👍 Helpful",
     dislikeBtn: "👎 Not helpful",
     replyBtn: "💬 Reply",
@@ -59,14 +63,15 @@ const translations = {
     reportSent: "✅ *Report submitted.* Our team will review it shortly.",
     savedPost: "⭐ *Saved!*",
     alreadySaved: "Already in your saved list.",
-    profile: (user: { firstName: string; username: string | null; rating: number; requestCount: number; answerCount: number; likeCount: number; isPremium: boolean; createdAt: Date }) =>
+    profile: (user: { firstName: string; username: string | null; rating: number; requestCount: number; answerCount: number; likeCount: number; isPremium: boolean; premiumUntil?: Date | null; createdAt: Date }) =>
       `👤 *Your Profile*\n\n` +
-      `${user.isPremium ? "💎 *PREMIUM*\n" : ""}` +
+      `${user.isPremium ? "💎 *PREMIUM MEMBER*\n" : ""}` +
       `*Name:* ${user.firstName}${user.username ? ` (@${user.username})` : ""}\n` +
       `⭐ *Rating:* ${user.rating}\n` +
       `📢 *Requests:* ${user.requestCount}\n` +
       `💬 *Answers:* ${user.answerCount}\n` +
       `👍 *Likes received:* ${user.likeCount}\n` +
+      (user.isPremium && user.premiumUntil ? `📅 *Premium until:* ${user.premiumUntil.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}\n` : "") +
       `📅 *Member since:* ${user.createdAt.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}`,
     achievementsBtn: "🏆 My Achievements",
     myPostsBtn: "📋 My Requests",
@@ -82,12 +87,12 @@ const translations = {
     notifDisabled: "🔕 Notifications *disabled*",
     anonEnabled: "👻 Anonymous mode *enabled*. Your posts won't show your name.",
     anonDisabled: "🙋 Anonymous mode *disabled*",
-    leaderboard: (users: Array<{ firstName: string; username: string | null; rating: number; rank: number }>) =>
+    leaderboard: (users: Array<{ firstName: string; username: string | null; rating: number; rank: number; isPremium: boolean }>) =>
       `⭐ *Top Users by Rating*\n\n` +
-      users.map(u => `${u.rank === 1 ? "🥇" : u.rank === 2 ? "🥈" : u.rank === 3 ? "🥉" : `${u.rank}.`} *${u.firstName}*${u.username ? ` @${u.username}` : ""} — ${u.rating} pts`).join("\n"),
+      users.map(u => `${u.rank === 1 ? "🥇" : u.rank === 2 ? "🥈" : u.rank === 3 ? "🥉" : `${u.rank}.`} ${u.isPremium ? "💎 " : ""}*${u.firstName}*${u.username ? ` @${u.username}` : ""} — ${u.rating} pts`).join("\n"),
     noNotifications: "🔔 No new notifications.",
     notifications: "🔔 *Your Notifications*\n\n",
-    premiumInfo: `💎 *NeedIt Premium*\n\nUnlock exclusive features:\n\n📌 Pin your requests to the top of the feed\n🚀 Boost request visibility\n📊 Extended stats & analytics\n✨ Premium profile badge\n👻 Anonymous mode\n🎨 Custom request expiry\n\nGet Premium via @tribute!`,
+    premiumInfo: `💎 *NeedIt Premium*\n\nUnlock exclusive features:\n\n📌 *Pin* your requests to the top of the feed\n🚀 *Unlimited* posts per day (free: 3/day)\n⏳ Posts stay active *30 days* (free: 7 days)\n✨ *Premium badge* shown next to your name\n📊 Priority in search results\n\nGet Premium via @tribute!`,
     getPremiumBtn: "💎 Subscribe via @tribute",
     tributeLink: "https://tribute.tg/needitbot",
     contentBlocked: "⛔ *Your request was blocked* by our content filter.\n\nPlease review our community guidelines and try again without prohibited content.",
@@ -96,6 +101,7 @@ const translations = {
     descTooLong: "⚠️ Description is too long. Please keep it under 500 characters.",
     titleTooShort: "⚠️ Title must be at least 5 characters.",
     descTooShort: "⚠️ Description must be at least 10 characters.",
+    qualityError: "⚠️ *Your text looks like spam or gibberish.*\n\nPlease write a real, meaningful request in complete sentences. Random characters, repeated letters, or digit-only text won't be accepted.",
     noSavedPosts: "🔖 You have no saved requests yet.",
     savedPosts: "🔖 *Your Saved Requests:*\n\n",
     myPosts: "📋 *Your Requests:*\n\n",
@@ -116,6 +122,7 @@ const translations = {
     filterCategory: "🔍 *Filter by category:*\nTap All to see everything.",
     allCategories: "📋 All Categories",
     digestTitle: "📰 *Your Daily Digest*\n\nHere are trending requests from today:\n\n",
+    postLimitReached: "⚠️ *Daily limit reached.*\n\nFree users can post *3 requests per day*.\n\n💎 Upgrade to Premium for unlimited posts!",
   },
   ru: {
     welcome: `🚀 *Добро пожаловать в NeedIt Bot!*\n\nМаркетплейс запросов, где ты пишешь *что тебе нужно*, а сообщество помогает.\n\nПубликуй запросы, получай советы и зарабатывай репутацию!`,
@@ -142,7 +149,11 @@ const translations = {
     },
     enterTitle: "✏️ *Введите заголовок запроса:*\n\n_(максимум 100 символов)_",
     enterDescription: "📝 *Опишите свой запрос подробнее:*\n\n_(максимум 500 символов)_",
-    enterBudget: "💰 *Укажите бюджет* (необязательно):\n\nПримеры: $50, 1000 руб, бесплатно, договорная\n\nИли нажмите *Пропустить*.",
+    chooseBudgetCurrency: "💰 *Укажите валюту бюджета:*\n\nВыберите валюту или пропустите:",
+    budgetRub: "₽ Рубли",
+    budgetUsd: "$ Доллары",
+    budgetNone: "Без бюджета",
+    enterBudgetAmount: (currency: string) => `💰 *Введите сумму в ${currency}:*\n\nПример: 500\n\nИли нажмите *Пропустить*.`,
     skipBtn: "⏭️ Пропустить",
     backBtn: "◀️ Назад",
     cancelBtn: "❌ Отмена",
@@ -151,8 +162,8 @@ const translations = {
     publishBtn: "🚀 Опубликовать",
     editBtn: "✏️ Изменить",
     postPublished: "🎉 *Ваш запрос опубликован!*\nДругие пользователи уже могут его видеть и отвечать.",
-    postCard: (title: string, desc: string, cat: string, budget: string | null, author: string, answers: number, likes: number, time: string) =>
-      `📌 *${title}*\n\n${desc}\n\n📂 ${cat}${budget ? `\n💰 Бюджет: ${budget}` : ""}\n👤 ${author}\n💬 ${answers} ответов · 👍 ${likes} лайков\n🕐 ${time}`,
+    postCard: (title: string, desc: string, cat: string, budget: string | null, author: string, isPremiumAuthor: boolean, answers: number, likes: number, time: string) =>
+      `📌 *${title}*\n\n${desc}\n\n📂 ${cat}${budget ? `\n💰 Бюджет: ${budget}` : ""}\n👤 ${isPremiumAuthor ? "💎 " : ""}${author}\n💬 ${answers} ответов · 👍 ${likes} лайков\n🕐 ${time}`,
     likeBtn: "👍 Полезно",
     dislikeBtn: "👎 Бесполезно",
     replyBtn: "💬 Ответить",
@@ -175,14 +186,15 @@ const translations = {
     reportSent: "✅ *Жалоба отправлена.* Команда модерации рассмотрит её.",
     savedPost: "⭐ *Сохранено!*",
     alreadySaved: "Уже в вашем списке сохранённых.",
-    profile: (user: { firstName: string; username: string | null; rating: number; requestCount: number; answerCount: number; likeCount: number; isPremium: boolean; createdAt: Date }) =>
+    profile: (user: { firstName: string; username: string | null; rating: number; requestCount: number; answerCount: number; likeCount: number; isPremium: boolean; premiumUntil?: Date | null; createdAt: Date }) =>
       `👤 *Ваш профиль*\n\n` +
-      `${user.isPremium ? "💎 *PREMIUM*\n" : ""}` +
+      `${user.isPremium ? "💎 *PREMIUM УЧАСТНИК*\n" : ""}` +
       `*Имя:* ${user.firstName}${user.username ? ` (@${user.username})` : ""}\n` +
       `⭐ *Рейтинг:* ${user.rating}\n` +
       `📢 *Запросов:* ${user.requestCount}\n` +
       `💬 *Ответов:* ${user.answerCount}\n` +
       `👍 *Лайков получено:* ${user.likeCount}\n` +
+      (user.isPremium && user.premiumUntil ? `📅 *Premium до:* ${user.premiumUntil.toLocaleDateString("ru-RU", { year: "numeric", month: "long", day: "numeric" })}\n` : "") +
       `📅 *Участник с:* ${user.createdAt.toLocaleDateString("ru-RU", { year: "numeric", month: "long", day: "numeric" })}`,
     achievementsBtn: "🏆 Мои достижения",
     myPostsBtn: "📋 Мои запросы",
@@ -198,12 +210,12 @@ const translations = {
     notifDisabled: "🔕 Уведомления *отключены*",
     anonEnabled: "👻 Анонимный режим *включён*. Ваше имя не будет отображаться.",
     anonDisabled: "🙋 Анонимный режим *отключён*",
-    leaderboard: (users: Array<{ firstName: string; username: string | null; rating: number; rank: number }>) =>
+    leaderboard: (users: Array<{ firstName: string; username: string | null; rating: number; rank: number; isPremium: boolean }>) =>
       `⭐ *Топ пользователей по рейтингу*\n\n` +
-      users.map(u => `${u.rank === 1 ? "🥇" : u.rank === 2 ? "🥈" : u.rank === 3 ? "🥉" : `${u.rank}.`} *${u.firstName}*${u.username ? ` @${u.username}` : ""} — ${u.rating} очков`).join("\n"),
+      users.map(u => `${u.rank === 1 ? "🥇" : u.rank === 2 ? "🥈" : u.rank === 3 ? "🥉" : `${u.rank}.`} ${u.isPremium ? "💎 " : ""}*${u.firstName}*${u.username ? ` @${u.username}` : ""} — ${u.rating} очков`).join("\n"),
     noNotifications: "🔔 Нет новых уведомлений.",
     notifications: "🔔 *Ваши уведомления*\n\n",
-    premiumInfo: `💎 *NeedIt Premium*\n\nОткрой эксклюзивные возможности:\n\n📌 Закрепление запросов в ленте\n🚀 Поднятие в ленте\n📊 Расширенная статистика\n✨ Значок Premium в профиле\n👻 Анонимный режим\n🎨 Выбор срока публикации\n\nПолучи Premium через @tribute!`,
+    premiumInfo: `💎 *NeedIt Premium*\n\nОткрой эксклюзивные возможности:\n\n📌 *Закрепление* запросов в ленте\n🚀 *Безлимитные* посты в день (бесплатно: 3/день)\n⏳ Запросы живут *30 дней* (бесплатно: 7 дней)\n✨ *Значок Premium* рядом с вашим именем\n📊 Приоритет в выдаче\n\nПолучи Premium через @tribute!`,
     getPremiumBtn: "💎 Подписаться через @tribute",
     tributeLink: "https://tribute.tg/needitbot",
     contentBlocked: "⛔ *Ваш запрос заблокирован* фильтром контента.\n\nПожалуйста, ознакомьтесь с правилами сообщества и попробуйте снова без запрещённого контента.",
@@ -212,6 +224,7 @@ const translations = {
     descTooLong: "⚠️ Описание слишком длинное. Максимум 500 символов.",
     titleTooShort: "⚠️ Заголовок должен быть не менее 5 символов.",
     descTooShort: "⚠️ Описание должно быть не менее 10 символов.",
+    qualityError: "⚠️ *Ваш текст похож на спам или набор символов.*\n\nПожалуйста, напишите осмысленный запрос полными словами. Случайные символы, повторяющиеся буквы или только цифры не принимаются.",
     noSavedPosts: "🔖 У вас нет сохранённых запросов.",
     savedPosts: "🔖 *Ваши сохранённые запросы:*\n\n",
     myPosts: "📋 *Ваши запросы:*\n\n",
@@ -232,6 +245,7 @@ const translations = {
     filterCategory: "🔍 *Выберите категорию:*\nНажмите Все, чтобы видеть всё.",
     allCategories: "📋 Все категории",
     digestTitle: "📰 *Ваш ежедневный дайджест*\n\nПопулярные запросы сегодня:\n\n",
+    postLimitReached: "⚠️ *Лимит постов на сегодня исчерпан.*\n\nБесплатные пользователи могут создавать *3 запроса в день*.\n\n💎 Оформи Premium — без ограничений!",
   },
 } as const;
 

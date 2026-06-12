@@ -83,7 +83,7 @@ const CONTEXT_PATTERNS: RegExp[] = [
 
 export function moderateContent(text: string): { allowed: boolean; reason?: string } {
   const normalised = text
-    .replace(/[@#$%&*_\-]/g, "")   // strip common masking chars
+    .replace(/[@#$%&*_\-]/g, "")
     .replace(/\s+/g, " ")
     .toLowerCase();
 
@@ -100,4 +100,34 @@ export function moderateContent(text: string): { allowed: boolean; reason?: stri
   }
 
   return { allowed: true };
+}
+
+/**
+ * Checks if the text has meaningful content (not spam / keyboard mashing / gibberish).
+ * Returns ok: false with a reason key if the content is low quality.
+ */
+export function checkContentQuality(text: string): { ok: boolean; reason?: string } {
+  const trimmed = text.trim();
+
+  // Must have at least 2 space-separated tokens
+  const words = trimmed.split(/\s+/).filter(w => w.length > 0);
+  if (words.length < 2) return { ok: false, reason: "few_words" };
+
+  // Letters (latin + cyrillic) must be at least 40% of total characters
+  const letterCount = (trimmed.match(/[a-zA-Zа-яА-ЯёЁ]/g) ?? []).length;
+  if (letterCount / trimmed.length < 0.4) return { ok: false, reason: "low_letters" };
+
+  // No run of the same character longer than 5
+  if (/(.)\1{5,}/.test(trimmed)) return { ok: false, reason: "repeated_chars" };
+
+  // If mostly consonants and no vowels → keyboard mashing
+  const vowelCount = (trimmed.match(/[aeiouаеёиоуыэюяAEIOUАЕЁИОУЫЭЮЯ]/g) ?? []).length;
+  const consonantCount = (trimmed.match(/[bcdfghjklmnpqrstvwxyzбвгджзйклмнпрстфхцчшщBCDFGHJKLMNPQRSTVWXYZБВГДЖЗЙКЛМНПРСТФХЦЧШЩ]/g) ?? []).length;
+  if (consonantCount > 5 && vowelCount === 0) return { ok: false, reason: "no_vowels" };
+
+  // Detect high ratio of digits/special chars (e.g. "123 456 789 000")
+  const digitAndSpecial = (trimmed.match(/[\d!@#$%^&*()_+=[\]{};:'",.<>?/\\|`~]/g) ?? []).length;
+  if (digitAndSpecial / trimmed.length > 0.7) return { ok: false, reason: "mostly_numbers" };
+
+  return { ok: true };
 }
